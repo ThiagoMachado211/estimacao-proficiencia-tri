@@ -217,3 +217,7 @@ def salvar_graficos_por_disciplina(df_comparacao, pasta_saida):
         )
 
         print(f"Gráfico salvo: {nome_disciplina} -> {caminho}")
+
+
+
+

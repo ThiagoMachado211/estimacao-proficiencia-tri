@@ -12,7 +12,7 @@ from codigo.configuracoes import (
 from codigo.utilidades import criar_pastas, salvar_csv
 
 from codigo.leitura_enem2009 import (
-    ler_microdados_enem2009,
+    ARQUIVO_MICRODADOS_ENEM2009,
     ler_itens_enem2009,
     preparar_matriz_enem2009_por_area,
     preparar_parametros_enem2009_por_area,
@@ -32,25 +32,80 @@ from codigo.analise_faixas import analisar_erros_por_faixa
 
 
 # ============================================================
-# CONFIGURAÇÕES DO TESTE ENEM 2009
+# CONFIGURAÇÕES
 # ============================================================
 
-# Escolha apenas uma área por execução:
-# 1 = CH
-# 2 = CN
-# 3 = LC
-# 4 = MT
-ID_DISCIPLINA_EXECUTAR = 4
+# 1 = CH, 2 = CN, 3 = LC, 4 = MT
+ID_DISCIPLINA_EXECUTAR = 1
 
-# Informe aqui os códigos de prova que deseja usar.
-# Exemplo:
-# CODIGOS_PROVA_EXECUTAR = [109]
-# CODIGOS_PROVA_EXECUTAR = [109, 110]
-CODIGOS_PROVA_EXECUTAR = [109]
+# Códigos de prova que deseja rodar
+CODIGOS_PROVA_EXECUTAR = [53, 54, 55, 56]
+
+# Quantidade máxima de linhas lidas do CSV dos microdados
+# Use None para ler tudo
+N_LINHAS_MICRODADOS = 100000
 
 USAR_AMOSTRA_ENEM = True
 TAMANHO_AMOSTRA_ENEM = 20000
 SEMENTE_ENEM = 42
+
+
+def ler_microdados_enem2009_limitado(n_linhas=None):
+    """
+    Lê apenas uma quantidade limitada de linhas dos microdados do ENEM 2009.
+    """
+
+    colunas_necessarias = [
+        "NU_INSCRICAO",
+
+        "CO_PROVA_CN",
+        "CO_PROVA_CH",
+        "CO_PROVA_LC",
+        "CO_PROVA_MT",
+
+        "TX_RESPOSTAS_CN",
+        "TX_RESPOSTAS_CH",
+        "TX_RESPOSTAS_LC",
+        "TX_RESPOSTAS_MT",
+
+        "TX_GABARITO_CN",
+        "TX_GABARITO_CH",
+        "TX_GABARITO_LC",
+        "TX_GABARITO_MT",
+
+        "NU_NOTA_CN",
+        "NU_NOTA_CH",
+        "NU_NOTA_LC",
+        "NU_NOTA_MT",
+
+        "TP_PRESENCA_CN",
+        "TP_PRESENCA_CH",
+        "TP_PRESENCA_LC",
+        "TP_PRESENCA_MT",
+    ]
+
+    for sep in [";", ",", "\t"]:
+        try:
+            df = pd.read_csv(
+                ARQUIVO_MICRODADOS_ENEM2009,
+                sep=sep,
+                dtype=str,
+                encoding="latin1",
+                low_memory=False,
+                nrows=n_linhas,
+                usecols=lambda c: c.strip() in colunas_necessarias,
+            )
+
+            if df.shape[1] > 1:
+                df.columns = df.columns.astype(str).str.strip()
+                return df
+
+        except Exception:
+            pass
+
+    raise ValueError(
+        "Não foi possível ler os microdados. Verifique separador, encoding ou nomes das colunas."
+    )
 
 
 def aplicar_amostra(df, tamanho, semente):
@@ -63,8 +118,9 @@ def aplicar_amostra(df, tamanho, semente):
     ).copy()
 
 
-def montar_sufixo_saida(id_disciplina, codigos_prova):
+def montar_sufixo_saida(id_disciplina, codigos_prova, n_linhas):
     nome_area = NOMES_DISCIPLINAS[id_disciplina]
+
     nome_area = (
         nome_area.lower()
         .replace(" ", "_")
@@ -79,7 +135,12 @@ def montar_sufixo_saida(id_disciplina, codigos_prova):
 
     codigos = "_".join(str(c) for c in codigos_prova)
 
-    return f"{nome_area}_provas_{codigos}"
+    if n_linhas is None:
+        sufixo_linhas = "todos"
+    else:
+        sufixo_linhas = f"{n_linhas}_linhas"
+
+    return f"{nome_area}_provas_{codigos}_{sufixo_linhas}"
 
 
 def main():
@@ -94,6 +155,7 @@ def main():
     )
 
     print(f"Códigos de prova selecionados: {CODIGOS_PROVA_EXECUTAR}")
+    print(f"Linhas dos microdados a ler: {N_LINHAS_MICRODADOS}")
 
     criar_pastas(
         PASTA_DADOS_PROCESSADOS,
@@ -101,12 +163,15 @@ def main():
         PASTA_GRAFICOS,
     )
 
-    print("\nLendo microdados e itens do ENEM 2009...")
+    print("\nLendo microdados limitados e itens do ENEM 2009...")
 
-    df_microdados = ler_microdados_enem2009()
+    df_microdados = ler_microdados_enem2009_limitado(
+        n_linhas=N_LINHAS_MICRODADOS
+    )
+
     df_itens = ler_itens_enem2009()
 
-    print(f"Microdados: {len(df_microdados):,}")
+    print(f"Microdados lidos: {len(df_microdados):,}")
     print(f"Itens: {len(df_itens):,}")
 
     id_disciplina = ID_DISCIPLINA_EXECUTAR
@@ -127,7 +192,7 @@ def main():
         .unique()
     )
 
-    print(f"Códigos de prova disponíveis na área: {provas_disponiveis}")
+    print(f"Códigos de prova disponíveis na amostra lida: {provas_disponiveis}")
 
     codigos_usuario = [str(c) for c in CODIGOS_PROVA_EXECUTAR]
 
@@ -138,8 +203,7 @@ def main():
 
     if codigos_invalidos:
         raise ValueError(
-            f"Os seguintes códigos não existem para a área selecionada: "
-            f"{codigos_invalidos}. "
+            f"Os códigos {codigos_invalidos} não aparecem nas {N_LINHAS_MICRODADOS} linhas lidas. "
             f"Códigos disponíveis: {provas_disponiveis}"
         )
 
@@ -215,7 +279,7 @@ def main():
     if not proficiencias_todas:
         raise ValueError(
             "Nenhuma proficiência foi estimada. "
-            "Verifique os códigos de prova e os parâmetros."
+            "Verifique os códigos de prova, a quantidade de linhas lidas e os parâmetros."
         )
 
     df_proficiencias = pd.concat(
@@ -231,6 +295,7 @@ def main():
     sufixo = montar_sufixo_saida(
         id_disciplina=id_disciplina,
         codigos_prova=codigos_usuario,
+        n_linhas=N_LINHAS_MICRODADOS,
     )
 
     salvar_csv(
