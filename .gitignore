@@ -1,0 +1,16 @@
+__pycache__/
+*.pyc
+
+.venv/
+venv/
+env/
+
+dados/brutos/
+dados/enem2009/
+resultados/
+*.csv
+*.xlsx
+*.parquet
+
+.DS_Store
+Thumbs.db
